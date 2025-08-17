@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Splash</title>
+  <style>
+    body {
+      background: #000;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+    #logo {
+      font-size: 3em;
+      font-weight: bold;
+      margin-bottom: 30px;
+    }
+    #artTitle {
+      font-size: 2em;
+      margin: 10px 0;
+    }
+    #artImage {
+      max-width: 50%;
+      border-radius: 12px;
+      margin-top: 15px;
+      display: none;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    @keyframes fadeOut {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="logo">JABenito.es</div>
+  <h2 id="artTitle"></h2>
+  <img id="artImage">
+
+  <script>
+    let art = "obra-123"; // obra por defecto
+
+    async function loadArtInfo(artId){
+      try{
+        const r = await fetch("/api/art/"+encodeURIComponent(artId));
+        if(!r.ok) return;
+        const j = await r.json();
+        document.getElementById("artTitle").textContent = j.title || "";
+        if(j.image){
+          document.getElementById("artImage").src = j.image;
+          document.getElementById("artImage").style.display = "block";
+        }
+      }catch(e){ console.error("art info", e); }
+    }
+
+    // cargar datos de la obra
+    loadArtInfo(art);
+
+    // tras 20 segundos, redirigir a modo kiosko
+    setTimeout(()=>{
+      document.body.style.animation="fadeOut 1s forwards";
+      setTimeout(()=>{
+        window.location.href="/display.html";
+      }, 1000);
+    }, 20000);
+
+    // si se pulsa una tecla, ir al modo admin
+    document.addEventListener("keydown", ()=>{
+      window.location.href="/admin.html";
+    });
+  </script>
+</body>
+</html>

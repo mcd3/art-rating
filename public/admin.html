@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Administración · Comentarios</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    html,body{height:100%;margin:0;background:#0b0e13;color:#e6eefc;font-family:system-ui}
+    .wrap{max-width:1100px;margin:auto;padding:16px}
+    h1{margin:10px 0 12px}
+    .card{background:#121722;border:1px solid #1f2735;border-radius:14px;padding:14px;margin:10px 0}
+    label{display:block;margin:.4rem 0 .2rem;color:#cdd5e0}
+    input,button,select{font:inherit}
+    input[type=text]{width:100%;padding:10px;border:1px solid #202a3a;border-radius:10px;background:#0c111b;color:#e6eefc}
+    button{padding:10px 12px;border:0;border-radius:10px;background:#2a6bff;color:#fff;font-weight:700;cursor:pointer}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{border-bottom:1px solid #1f2735;padding:8px;text-align:left;vertical-align:top}
+    .muted{color:#9db0c7}
+    .row{display:grid;gap:10px}
+    @media(min-width:800px){.row{grid-template-columns: 2fr 1fr auto auto}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Administración · Comentarios</h1>
+
+<div class="card">
+  <h3>Obra por defecto</h3>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <input id="defaultArt" placeholder="ej. obra-123" style="max-width:260px">
+    <button id="saveDefault">Guardar</button>
+    <span id="savedMsg" class="muted"></span>
+  </div>
+</div>
+
+
+  <div class="card">
+    <label>ID de la obra (art)</label>
+    <input id="art" placeholder="ej. obra-123">
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+      <button id="load">Cargar comentarios</button>
+      <a id="formLink" target="_blank"><button type="button">Abrir formulario (rate)</button></a>
+      <a id="wallLink" target="_blank"><button type="button">Abrir muro</button></a>
+    </div>
+  </div>
+
+  <div class="card">
+    <table id="tbl">
+      <thead>
+        <tr>
+          <th style="width:10ch">ID</th>
+          <th>Nick / Fecha</th>
+          <th>Estrellas</th>
+          <th>Comentario</th>
+          <th style="width:9ch">Acción</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+
+<script>
+const $ = s => document.querySelector(s);
+
+function esc(s){ return (s||"").replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c])); }
+
+function currentArt(){
+  const a = ($("#art").value || "").trim();
+  const d = (document.getElementById("defaultArt")?.value || "").trim();
+  return a || d || "obra-123";
+}
+
+function setLinks(){
+  const art = currentArt();
+  document.getElementById("formLink").href = "/rate.html?art=" + encodeURIComponent(art);
+  document.getElementById("wallLink").href = "/display.html?art=" + encodeURIComponent(art);
+}
+
+$("#art").addEventListener("input", setLinks);
+setLinks();
+
+$("#load").onclick = async ()=>{
+  const art = currentArt();
+  if(!art){ alert("Indica el ID de la obra (art)"); return; }
+  const r = await fetch(`/api/admin/comments?art=${encodeURIComponent(art)}&take=200`);
+  const j = await r.json();
+  const tbody = document.querySelector("#tbl tbody");
+  tbody.innerHTML = "";
+  (j.items||[]).forEach(row=>{
+    const tr = document.createElement("tr");
+    const when = new Date(row.ts||Date.now());
+    tr.innerHTML = `
+      <td class="muted">${row.id}</td>
+      <td><strong>${esc(row.nick)}</strong><br><span class="muted">${when.toLocaleString()}</span></td>
+      <td>${(row.stars||0).toFixed(1)} ★<br><span class="muted">(${row.score10}/10)</span></td>
+      <td>${esc(row.comment)}</td>
+      <td><button data-id="${row.id}" class="del">Borrar</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // acciones borrar
+  tbody.querySelectorAll(".del").forEach(btn=>{
+    btn.onclick = async ()=>{
+      const id = btn.dataset.id;
+      if(!confirm("¿Borrar comentario "+id+"? Esta acción no se puede deshacer.")) return;
+      const r = await fetch("/api/admin/comments/delete", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ id: Number(id) })
+      });
+      const j = await r.json();
+      if(j.ok){ btn.closest("tr").remove(); }
+      else { alert("No se pudo borrar"); }
+    };
+  });
+};
+
+async function loadDefaultArt(){
+  try{
+    const r = await fetch("/api/default-art");
+    const j = await r.json();
+    const art = j.art || "obra-123";
+    document.getElementById("defaultArt").value = art;
+    if(!($("#art").value||"").trim()) $("#art").value = art;
+    setLinks();
+  }catch(e){}
+}
+document.getElementById("saveDefault").onclick = async ()=>{
+  const art = (document.getElementById("defaultArt").value||"").trim();
+  if(!art) return;
+  const r = await fetch("/api/default-art", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({art})
+  });
+  const j = await r.json();
+  const saved = document.getElementById("savedMsg");
+  saved.textContent = j.ok ? "Guardado" : "Error";
+  setTimeout(()=> saved.textContent="", 1500);
+};
+loadDefaultArt();
+</script>
+
+</body>
+</html>

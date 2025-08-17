@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Muro en vivo</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+<style>
+  html,body {
+    height:100%;margin:0;
+    background:#f3f3e7; /* fondo más claro tipo pared */
+    font-family:'Comic Sans MS', system-ui, sans-serif;
+  }
+
+.stars {
+  color:#1976d2;   /* azul intenso */
+  font-size:18px;
+  margin-left:6px;
+}
+
+
+  header{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:12px 14px;
+    background:#ffeb3b;
+    border-bottom:2px solid #e0c200;
+    font-weight:bold;
+    font-size:18px;
+    color:#333;
+  }
+
+  .grid{
+    padding:20px;
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+    gap:24px;
+  }
+
+  .card{
+    background:#fff176; /* amarillo post-it */
+    color:#333;
+    border:1px solid #e0c200;
+    border-radius:4px;
+    padding:18px;
+    box-shadow:2px 4px 6px rgba(0,0,0,0.25);
+    transform:rotate(-1deg); /* un poco torcido para efecto real */
+    position:relative;
+    font-size:16px;
+    min-height:160px;
+    opacity:0;
+    animation:pop .45s forwards;
+  }
+
+  /* Chincheta */
+  .card::before{
+    content:"";
+    width:16px;height:16px;
+    background:#d32f2f;
+    border-radius:50%;
+    position:absolute;
+    top:8px;left:50%;
+    transform:translateX(-50%);
+    box-shadow:0 2px 4px rgba(0,0,0,0.5);
+  }
+
+  .title{
+    font-size:20px;
+    font-weight:700;
+    margin-bottom:8px;
+  }
+
+  .muted{
+    color:#444;
+    font-size:13px;
+    margin-bottom:10px;
+  }
+
+  .empty{
+    opacity:.7;text-align:center;padding:40px 0;
+    font-size:18px;
+  }
+
+  /* Animaciones */
+  @keyframes pop{
+    from{opacity:0;transform:translateY(-14px) scale(.98) rotate(-3deg)}
+    to{opacity:1;transform:translateY(0) scale(1) rotate(-1deg)}
+  }
+</style>
+
+</head>
+<body>
+<header>
+  <div><strong>Muro en vivo</strong> · <span id="art"></span></div>
+</header>
+
+<main class="grid" id="list">
+  <div class="empty" id="empty">Sin comentarios todavía…</div>
+</main>
+
+<audio id="ding" preload="auto" src="data:audio/mp3;base64,//uQZAAAA"></audio>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  async function getDefaultArt(){
+    try{ const r=await fetch("/api/default-art"); const j=await r.json(); return j.art||"obra-123"; }
+    catch(e){ return "obra-123"; }
+  }
+  const qs=new URLSearchParams(location.search);
+  let art=qs.get("art");
+  (async ()=>{
+    if(!art){ art=await getDefaultArt(); }
+    document.getElementById("art").textContent=art;
+
+    const list=document.getElementById("list");
+    const empty=document.getElementById("empty");
+    const ding=document.getElementById("ding");
+
+    function esc(s){return (s||"").replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}
+    function addItem(it,play=false){
+      if(empty) empty.remove();
+      const card=document.createElement("div"); card.className="card new";
+      const when=new Date(it.ts||Date.now());
+
+card.innerHTML=
+  '<div class="title">'+esc(it.nick||'Anónimo')+'</div>'+
+  '<div class="muted">'+when.toLocaleString()+
+  ' <span class="stars">'+("★".repeat(Math.round(it.stars||0)))+'</span></div>'+
+  '<div>'+esc(it.comment||'')+'</div>';
+
+
+      if(play){ try{ding.currentTime=0; ding.play();}catch{} }
+      list.prepend(card);
+      setTimeout(()=>card.classList.remove('new'),1800);
+    }
+
+    // Carga inicial
+    try{
+      const r=await fetch('/api/list_comments?art='+encodeURIComponent(art)+'&take=50');
+      const j=await r.json();
+      if(j.ok && j.items?.length){
+        if(empty) empty.remove();
+
+
+ // 👇 Ordena ASC para que, al usar prepend en el bucle, el último (más nuevo)
+  // sea el que se queda arriba al final.
+  j.items.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  j.items.forEach(i => addItem(i, false)); // addItem usa list.prepend(...)
+
+
+
+      }
+    }catch{}
+
+    // Tiempo real
+    const socket=io();
+    socket.emit('join', art);
+    socket.on('new-comment', i=>addItem(i,true));
+
+    // Atajo oculto: tecla A → admin (mantiene art)
+    addEventListener('keydown', (e)=>{
+      if((e.key||'').toLowerCase()==='a'){
+        location.href='/admin.html?art='+encodeURIComponent(art);
+      }
+    });
+  })();
+</script>
+</body>
+</html>

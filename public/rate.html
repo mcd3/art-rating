@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Valorar obra</title>
+
+<style>
+  :root{
+    --bg:#06080f; --fg:#e6eefc;
+    --panel:#0d1422; --line:#16233d;
+    --muted:#9db0c7; --accent:#3ea2ff;
+  }
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui}
+  /* Conservamos tu layout: ancho centrado */
+  body{max-width:760px;margin:2rem auto;padding:0 1rem}
+
+  h1{margin:0 0 14px 0;font-size:22px}
+
+  label{display:block;margin:.6rem 0 .35rem;color:#cdd5e0;font-weight:600}
+
+  input,textarea,button{font:inherit}
+  input[type="text"], textarea{
+    width:100%;padding:.8rem .9rem;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:12px;
+    color:var(--fg);
+  }
+  textarea{min-height:100px;resize:vertical}
+
+  /* Barra de estrellas: mismo JS, solo cambiamos colores/tamaño */
+  .stars{display:flex;gap:6px;align-items:center;margin:.5rem 0}
+  .star{font-size:26px;color:#274b78}
+  .filled{color:var(--accent)}
+  /* El último span que añade tu JS con "3.5 ★" */
+  .stars span:last-child{color:var(--muted);font-size:14px;margin-left:2px}
+
+  input[type="range"]{width:100%}
+
+  button{
+    margin-top:14px;padding:.8rem 1rem;
+    background:#1b2d4f;border:1px solid #23406e;
+    color:var(--fg);border-radius:12px;font-weight:800;cursor:pointer;
+    transition:.15s;
+  }
+  button:hover{background:#23406e}
+
+  .msg{margin-top:1.2rem;color:#8de38d;font-size:1.1rem;font-weight:700;text-align:center}
+</style>
+
+
+</head>
+<body>
+  <h1>Valora la obra</h1>
+  <form id="form">
+    <label>Nick</label>
+    <input id="nick" required maxlength="24" placeholder="@tu_nick" />
+    <label>Valoración (1–10)</label>
+    <input id="score" type="range" min="1" max="10" step="1" value="8" />
+    <div id="starbar" class="stars"></div>
+    <label>Comentario (máx. 200)</label>
+    <textarea id="comment" maxlength="200" placeholder="¿Qué te ha parecido?"></textarea>
+    <button type="submit">Enviar</button>
+  </form>
+
+  <div id="msg" class="msg" style="display:none"></div>
+
+<script>
+  // --- leer art (de query o por defecto del servidor)
+  var qs = new URLSearchParams(location.search);
+  var art = qs.get("art") || "obra-123";
+
+  // --- estrellas (medias 0.5)
+  var score = document.getElementById("score");
+  var starbar = document.getElementById("starbar");
+  function renderStars(val){
+    var s = Math.round(Number(val)) / 2; // 0.5..5.0
+    starbar.innerHTML = "";
+    for(var i=1;i<=5;i++){
+      var span = document.createElement("span");
+      span.className = "star" + (s >= i-0.5 ? " filled" : "");
+      span.textContent = "★";
+      starbar.appendChild(span);
+    }
+    var t = document.createElement("span");
+    t.textContent = " " + s.toFixed(1) + " ★";
+    starbar.appendChild(t);
+  }
+  score.addEventListener("input", function(){ renderStars(score.value); });
+  renderStars(score.value);
+
+  // --- cookies (30 días)
+  function setCookie(name, value, days){
+    var d = new Date();
+    d.setTime(d.getTime() + (days*24*60*60*1000));
+    document.cookie = name + "=" + encodeURIComponent(value) + ";expires=" + d.toUTCString() + ";path=/;SameSite=Lax";
+  }
+  function getCookie(name){
+    var n = name + "=";
+    var ca = document.cookie.split(';');
+    for(var i=0;i<ca.length;i++){
+      var c = ca[i].trim();
+      if (c.indexOf(n) === 0) return decodeURIComponent(c.substring(n.length));
+    }
+    return "";
+  }
+  function cookieKey(a){ return "rated_" + encodeURIComponent(a); }
+
+  var form = document.getElementById("form");
+  var msg  = document.getElementById("msg");
+
+  // Si ya participó antes, mostrar aviso y ocultar form
+  if (getCookie(cookieKey(art)) === "true") {
+    form.style.display = "none";
+    msg.style.display  = "block";
+    msg.textContent    = "Ya has participado en esta valoración.";
+  }
+
+  // Envío
+  form.addEventListener("submit", function(e){
+    e.preventDefault();
+    var payload = {
+      art: art,
+      nick: document.getElementById("nick").value.trim(),
+      score10: Number(score.value),
+      comment: document.getElementById("comment").value.trim().slice(0,200)
+    };
+    if(!payload.nick){ return; }
+
+    fetch("/api/save_comment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(j && j.ok){
+        setCookie(cookieKey(art), "true", 30); // 30 días
+        form.style.display = "none";
+        msg.style.display  = "block";
+        msg.textContent    = "¡Gracias por participar!";
+      }else{
+        msg.style.display  = "block";
+        msg.textContent    = "Error al guardar.";
+      }
+    })
+    .catch(function(){
+      msg.style.display  = "block";
+      msg.textContent    = "Error de red.";
+    });
+  });
+</script>
+
+</body>
+</html>
